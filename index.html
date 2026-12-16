@@ -29,7 +29,13 @@
         <div class="badge"><span>CHRONO</span><strong id="time-display">0.0 s</strong></div>
       </div>
     </div>
+    <div class="race-progress" aria-label="Progression de la course">
+      <span id="progress-player"></span>
+      <span id="progress-rival"></span>
+    </div>
     <div class="race-hint">Maintenir ▲ ou W pour accélérer · A/D ou ◀ ▶ pour tourner</div>
+    <div id="race-status" class="race-status" aria-live="polite"></div>
+    <div id="countdown" class="countdown" aria-live="assertive"></div>
     <div class="touch-controls">
       <button id="btn-left" aria-label="Gauche">◀</button>
       <button id="btn-brake" aria-label="Frein">FREIN</button>

@@ -1,6 +1,8 @@
+import * as THREE from 'three';
+
 export class OpponentAI {
   constructor({ startZ = -9, laneOffset = -1.8 } = {}) {
-    this.speed = 31;
+    this.speed = 33;
     this.reset(startZ, laneOffset);
   }
 
@@ -9,12 +11,16 @@ export class OpponentAI {
     this.laneOffset = laneOffset;
     this.x = 0;
     this.time = 0;
+    this.speed = 33;
   }
 
   update(dt, road) {
     this.time += dt;
+    const paceTarget = 33.5 + Math.sin(this.time * 0.17) * 2;
+    this.speed += (paceTarget - this.speed) * dt * 0.22;
+    this.speed = THREE.MathUtils.clamp(this.speed, 25, 36);
     this.z -= this.speed * dt;
-    const targetOffset = this.laneOffset + Math.sin(this.time * 0.48) * 0.8;
+    const targetOffset = this.laneOffset + Math.sin(this.time * 0.48) * 0.75;
     this.x = road.centerAt(this.z) + targetOffset;
   }
 }

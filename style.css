@@ -119,6 +119,71 @@ body {
   backdrop-filter: blur(6px);
 }
 
+.race-progress {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: min(260px, 32vw);
+  height: 5px;
+  transform: translateX(-50%);
+  overflow: visible;
+  border-radius: 999px;
+  background: rgba(15, 23, 31, 0.72);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.race-progress span {
+  position: absolute;
+  top: -4px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  transition: left 80ms linear;
+}
+
+#progress-player {
+  left: 0;
+  background: #d7352a;
+}
+
+#progress-rival {
+  left: 0;
+  background: #1767ad;
+  box-shadow: 0 0 0 2px #f2bd3d;
+}
+
+.race-status {
+  position: absolute;
+  bottom: 90px;
+  left: 50%;
+  min-height: 24px;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.countdown {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 3;
+  color: #fff;
+  font: 900 clamp(5rem, 18vw, 10rem)/1 'Arial Narrow', Impact, sans-serif;
+  text-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+}
+
+.countdown:empty {
+  display: none;
+}
+
 .touch-controls {
   display: grid;
   grid-template-columns: minmax(64px, 1fr) minmax(64px, 1fr) minmax(76px, 1fr) minmax(94px, 1.2fr);
@@ -160,6 +225,12 @@ body {
 #restart-button:active {
   transform: scale(0.96);
   filter: brightness(1.15);
+}
+
+.touch-controls button.active {
+  transform: scale(0.96);
+  filter: brightness(1.15);
+  border-color: #fff;
 }
 
 .result-panel {
