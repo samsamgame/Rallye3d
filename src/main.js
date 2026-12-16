@@ -76,6 +76,8 @@ function resetRace() {
   playerProgressEl.style.left = '0%';
   rivalProgressEl.style.left = '0%';
   rivalAI.reset(-9, -1.8);
+  rivalAI.x = road.centerAt(-9) - 1.8;
+  rivalAI.heading = road.headingAt(-9);
   resultEl.hidden = true;
   playerCar.setPose(road.centerAt(playerZ), road.heightAt(playerZ), playerZ, road.headingAt(playerZ), 0);
   opponent.setPose(road.centerAt(-9) - 1.8, road.heightAt(-9), -9, road.headingAt(-9), 0);
@@ -170,7 +172,7 @@ function animate() {
 
     const playerHeading = road.headingAt(playerZ) - steer * 0.075 - playerOffset * 0.018;
     playerCar.setPose(playerX, road.heightAt(playerZ), playerZ, playerHeading, playerSpeed * dt);
-    opponent.setPose(rivalAI.x, road.heightAt(rivalAI.z), rivalAI.z, road.headingAt(rivalAI.z), rivalAI.speed * dt);
+    opponent.setPose(rivalAI.x, road.heightAt(rivalAI.z), rivalAI.z, rivalAI.heading, rivalAI.speed * dt);
 
     if (playerZ <= -TRACK_LENGTH) finishRace(playerZ < rivalAI.z);
     else if (rivalAI.z <= -TRACK_LENGTH) finishRace(false);

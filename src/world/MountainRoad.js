@@ -61,7 +61,7 @@ export class MountainRoad {
     for (let i = 0; i <= segments; i++) {
       const z = startZ + (endZ - startZ) * (i / segments);
       const centerX = this.centerAt(z);
-      const slope = (this.centerAt(z - 0.5) - this.centerAt(z + 0.5));
+      const slope = this.centerAt(z - 0.5) - this.centerAt(z + 0.5);
       const normal = new THREE.Vector2(1, slope).normalize();
       const halfWidth = 6.2;
       const y = this.heightAt(z);
@@ -74,7 +74,7 @@ export class MountainRoad {
         const index = i * 2;
         roadIndices.push(index, index + 1, index + 2, index + 1, index + 3, index + 2);
       }
-      if (i % 8 === 0) centerMarks.push(centerX, y + 0.045, z);
+      if (i % 8 === 0) centerMarks.push(new THREE.Vector3(centerX, y + 0.045, z));
     }
 
     const roadGeometry = new THREE.BufferGeometry();
@@ -95,12 +95,13 @@ export class MountainRoad {
       this.scene.add(new THREE.Line(edgeGeometry, edgeMaterial));
     }
 
-    const dashGeometry = new THREE.BufferGeometry().setFromPoints(centerMarks.map((point) => new THREE.Vector3(...point)));
-    this.scene.add(new THREE.Line(
+    const dashGeometry = new THREE.BufferGeometry().setFromPoints(centerMarks);
+    const centerLine = new THREE.Line(
       dashGeometry,
       new THREE.LineDashedMaterial({ color: 0xf6e6c6, dashSize: 2.8, gapSize: 2.2 })
-    ));
-    this.scene.children[this.scene.children.length - 1].computeLineDistances();
+    );
+    centerLine.computeLineDistances();
+    this.scene.add(centerLine);
 
     this._buildGuardRails(startZ, endZ);
   }
@@ -108,6 +109,9 @@ export class MountainRoad {
   _buildGuardRails(startZ, endZ) {
     const railMaterial = new THREE.MeshStandardMaterial({ color: 0xb9c2c2, metalness: 0.55, roughness: 0.4 });
     const postMaterial = new THREE.MeshStandardMaterial({ color: 0x596262, metalness: 0.25, roughness: 0.65 });
+    const postMatrices = [];
+    const dummy = new THREE.Object3D();
+
     for (const side of [-1, 1]) {
       const points = [];
       for (let z = startZ; z >= endZ; z -= 3) {
@@ -115,10 +119,11 @@ export class MountainRoad {
         const y = this.heightAt(z) + 0.82;
         points.push(new THREE.Vector3(x, y, z));
         if (Math.round((startZ - z) / 3) % 4 === 0) {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.05, 0.13), postMaterial);
-          post.position.set(x, y - 0.45, z);
-          post.castShadow = true;
-          this.scene.add(post);
+          dummy.position.set(x, y - 0.45, z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          postMatrices.push(dummy.matrix.clone());
         }
       }
       const rail = new THREE.Mesh(
@@ -127,6 +132,18 @@ export class MountainRoad {
       );
       rail.castShadow = true;
       this.scene.add(rail);
+    }
+
+    if (postMatrices.length > 0) {
+      const posts = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.13, 1.05, 0.13),
+        postMaterial,
+        postMatrices.length
+      );
+      posts.castShadow = true;
+      postMatrices.forEach((matrix, idx) => posts.setMatrixAt(idx, matrix));
+      posts.instanceMatrix.needsUpdate = true;
+      this.scene.add(posts);
     }
   }
 
@@ -140,6 +157,11 @@ export class MountainRoad {
       return (seed - 1) / 2147483646;
     };
 
+    const trunkMatrices = [];
+    const crownMatrices = [];
+    const rockMatrices = [];
+    const dummy = new THREE.Object3D();
+
     for (let z = 90; z > -TRACK_LENGTH - 80; z -= 12 + random() * 12) {
       const side = random() > 0.5 ? 1 : -1;
       const distance = 15 + random() * 32;
@@ -147,24 +169,60 @@ export class MountainRoad {
       const base = this.heightAt(z) - 0.5;
       const scale = 0.7 + random() * 1.1;
       if (random() > 0.25) {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 2.4, 5), trunkMaterial);
-        trunk.position.set(x, base + 1.2 * scale, z);
-        trunk.scale.setScalar(scale);
-        trunk.castShadow = true;
-        this.scene.add(trunk);
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(1.65, 4.3, 6), pineMaterial);
-        crown.position.set(x, base + 3.1 * scale, z);
-        crown.scale.setScalar(scale);
-        crown.castShadow = true;
-        this.scene.add(crown);
+        dummy.position.set(x, base + 1.2 * scale, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        trunkMatrices.push(dummy.matrix.clone());
+
+        dummy.position.set(x, base + 3.1 * scale, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        crownMatrices.push(dummy.matrix.clone());
       } else {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1 + random() * 1.3, 0), rockMaterial);
-        rock.position.set(x, base + 0.25, z);
-        rock.scale.set(1.3, 0.7, 1);
-        rock.rotation.y = random() * Math.PI;
-        rock.castShadow = true;
-        this.scene.add(rock);
+        dummy.position.set(x, base + 0.25, z);
+        dummy.rotation.set(0, random() * Math.PI, 0);
+        dummy.scale.set(1.3, 0.7, 1);
+        dummy.updateMatrix();
+        rockMatrices.push(dummy.matrix.clone());
       }
+    }
+
+    if (trunkMatrices.length > 0) {
+      const trunks = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.2, 0.32, 2.4, 5),
+        trunkMaterial,
+        trunkMatrices.length
+      );
+      trunks.castShadow = true;
+      trunkMatrices.forEach((m, i) => trunks.setMatrixAt(i, m));
+      trunks.instanceMatrix.needsUpdate = true;
+      this.scene.add(trunks);
+    }
+
+    if (crownMatrices.length > 0) {
+      const crowns = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(1.65, 4.3, 6),
+        pineMaterial,
+        crownMatrices.length
+      );
+      crowns.castShadow = true;
+      crownMatrices.forEach((m, i) => crowns.setMatrixAt(i, m));
+      crowns.instanceMatrix.needsUpdate = true;
+      this.scene.add(crowns);
+    }
+
+    if (rockMatrices.length > 0) {
+      const rocks = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(1.5, 0),
+        rockMaterial,
+        rockMatrices.length
+      );
+      rocks.castShadow = true;
+      rockMatrices.forEach((m, i) => rocks.setMatrixAt(i, m));
+      rocks.instanceMatrix.needsUpdate = true;
+      this.scene.add(rocks);
     }
   }
 
@@ -186,9 +244,9 @@ export class MountainRoad {
     bannerCanvas.width = 512;
     bannerCanvas.height = 96;
     const context = bannerCanvas.getContext('2d');
-    for (let x = 0; x < bannerCanvas.width; x += 64) {
-      context.fillStyle = x % 128 === 0 ? '#f5f0e2' : '#1d2529';
-      context.fillRect(x, 0, 64, bannerCanvas.height);
+    for (let px = 0; px < bannerCanvas.width; px += 64) {
+      context.fillStyle = px % 128 === 0 ? '#f5f0e2' : '#1d2529';
+      context.fillRect(px, 0, 64, bannerCanvas.height);
     }
     context.fillStyle = '#d6322c';
     context.fillRect(112, 18, 288, 60);
