@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+
+export const TRACK_LENGTH = 1200;
+
+export class MountainRoad {
+  constructor(scene) {
+    this.scene = scene;
+    this._buildTerrain();
+    this._buildRoad();
+    this._buildScenery();
+    this._buildFinishGate();
+  }
+
+  centerAt(z) {
+    return Math.sin(z * 0.0042) * 5 + Math.sin(z * 0.009) * 1.8;
+  }
+
+  heightAt(z) {
+    return 0.35 + Math.sin(z * 0.006) * 0.45 + Math.sin(z * 0.013) * 0.16;
+  }
+
+  headingAt(z) {
+    const forwardX = this.centerAt(z - 1) - this.centerAt(z + 1);
+    return -Math.atan2(forwardX, 2);
+  }
+
+  _buildTerrain() {
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(2400, 2400),
+      new THREE.MeshStandardMaterial({ color: 0x536e45, roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -0.6, -TRACK_LENGTH / 2);
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+
+    const mountainMaterial = new THREE.MeshStandardMaterial({ color: 0x81958a, roughness: 1, flatShading: true });
+    for (let i = 0; i < 15; i++) {
+      const height = 28 + (i % 5) * 8;
+      const mountain = new THREE.Mesh(
+        new THREE.ConeGeometry(height * 0.68, height, 5 + (i % 3), 1),
+        mountainMaterial
+      );
+      mountain.position.set((i - 7) * 48 + (i % 2) * 13, height * 0.43 - 3, -120 - (i % 4) * 70);
+      mountain.rotation.y = i * 0.57;
+      mountain.castShadow = true;
+      this.scene.add(mountain);
+    }
+  }
+
+  _buildRoad() {
+    const startZ = 110;
+    const endZ = -TRACK_LENGTH - 100;
+    const segments = 420;
+    const roadVertices = [];
+    const roadIndices = [];
+    const leftEdgeVertices = [];
+    const rightEdgeVertices = [];
+    const centerMarks = [];
+
+    for (let i = 0; i <= segments; i++) {
+      const z = startZ + (endZ - startZ) * (i / segments);
+      const centerX = this.centerAt(z);
+      const slope = (this.centerAt(z - 0.5) - this.centerAt(z + 0.5));
+      const normal = new THREE.Vector2(1, slope).normalize();
+      const halfWidth = 6.2;
+      const y = this.heightAt(z);
+      const left = new THREE.Vector3(centerX - normal.x * halfWidth, y, z + normal.y * halfWidth);
+      const right = new THREE.Vector3(centerX + normal.x * halfWidth, y, z - normal.y * halfWidth);
+      roadVertices.push(left.x, left.y, left.z, right.x, right.y, right.z);
+      leftEdgeVertices.push(left.x, left.y + 0.035, left.z);
+      rightEdgeVertices.push(right.x, right.y + 0.035, right.z);
+      if (i < segments) {
+        const index = i * 2;
+        roadIndices.push(index, index + 1, index + 2, index + 1, index + 3, index + 2);
+      }
+      if (i % 8 === 0) centerMarks.push(centerX, y + 0.045, z);
+    }
+
+    const roadGeometry = new THREE.BufferGeometry();
+    roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(roadVertices, 3));
+    roadGeometry.setIndex(roadIndices);
+    roadGeometry.computeVertexNormals();
+    const roadMesh = new THREE.Mesh(
+      roadGeometry,
+      new THREE.MeshStandardMaterial({ color: 0x353b3c, roughness: 0.88, side: THREE.DoubleSide })
+    );
+    roadMesh.receiveShadow = true;
+    this.scene.add(roadMesh);
+
+    const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xf1dfb2 });
+    for (const vertices of [leftEdgeVertices, rightEdgeVertices]) {
+      const edgeGeometry = new THREE.BufferGeometry();
+      edgeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      this.scene.add(new THREE.Line(edgeGeometry, edgeMaterial));
+    }
+
+    const dashGeometry = new THREE.BufferGeometry().setFromPoints(centerMarks.map((point) => new THREE.Vector3(...point)));
+    this.scene.add(new THREE.Line(
+      dashGeometry,
+      new THREE.LineDashedMaterial({ color: 0xf6e6c6, dashSize: 2.8, gapSize: 2.2 })
+    ));
+    this.scene.children[this.scene.children.length - 1].computeLineDistances();
+
+    this._buildGuardRails(startZ, endZ);
+  }
+
+  _buildGuardRails(startZ, endZ) {
+    const railMaterial = new THREE.MeshStandardMaterial({ color: 0xb9c2c2, metalness: 0.55, roughness: 0.4 });
+    const postMaterial = new THREE.MeshStandardMaterial({ color: 0x596262, metalness: 0.25, roughness: 0.65 });
+    for (const side of [-1, 1]) {
+      const points = [];
+      for (let z = startZ; z >= endZ; z -= 3) {
+        const x = this.centerAt(z) + side * 7.3;
+        const y = this.heightAt(z) + 0.82;
+        points.push(new THREE.Vector3(x, y, z));
+        if (Math.round((startZ - z) / 3) % 4 === 0) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.05, 0.13), postMaterial);
+          post.position.set(x, y - 0.45, z);
+          post.castShadow = true;
+          this.scene.add(post);
+        }
+      }
+      const rail = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 2, 0.09, 6, false),
+        railMaterial
+      );
+      rail.castShadow = true;
+      this.scene.add(rail);
+    }
+  }
+
+  _buildScenery() {
+    const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 1 });
+    const pineMaterial = new THREE.MeshStandardMaterial({ color: 0x294e3d, roughness: 1, flatShading: true });
+    const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x777e70, roughness: 1, flatShading: true });
+    let seed = 937;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    for (let z = 90; z > -TRACK_LENGTH - 80; z -= 12 + random() * 12) {
+      const side = random() > 0.5 ? 1 : -1;
+      const distance = 15 + random() * 32;
+      const x = this.centerAt(z) + side * distance;
+      const base = this.heightAt(z) - 0.5;
+      const scale = 0.7 + random() * 1.1;
+      if (random() > 0.25) {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 2.4, 5), trunkMaterial);
+        trunk.position.set(x, base + 1.2 * scale, z);
+        trunk.scale.setScalar(scale);
+        trunk.castShadow = true;
+        this.scene.add(trunk);
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(1.65, 4.3, 6), pineMaterial);
+        crown.position.set(x, base + 3.1 * scale, z);
+        crown.scale.setScalar(scale);
+        crown.castShadow = true;
+        this.scene.add(crown);
+      } else {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1 + random() * 1.3, 0), rockMaterial);
+        rock.position.set(x, base + 0.25, z);
+        rock.scale.set(1.3, 0.7, 1);
+        rock.rotation.y = random() * Math.PI;
+        rock.castShadow = true;
+        this.scene.add(rock);
+      }
+    }
+  }
+
+  _buildFinishGate() {
+    const z = -TRACK_LENGTH;
+    const x = this.centerAt(z);
+    const postMaterial = new THREE.MeshStandardMaterial({ color: 0xf1e9d8, roughness: 0.6 });
+    const redMaterial = new THREE.MeshStandardMaterial({ color: 0xd6322c, roughness: 0.6 });
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.5, 0.45), postMaterial);
+      post.position.set(x + side * 6.1, this.heightAt(z) + 2.75, z);
+      post.castShadow = true;
+      this.scene.add(post);
+    }
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.8, 0.35), redMaterial);
+    banner.position.set(x, this.heightAt(z) + 5.35, z);
+    this.scene.add(banner);
+    const bannerCanvas = document.createElement('canvas');
+    bannerCanvas.width = 512;
+    bannerCanvas.height = 96;
+    const context = bannerCanvas.getContext('2d');
+    for (let x = 0; x < bannerCanvas.width; x += 64) {
+      context.fillStyle = x % 128 === 0 ? '#f5f0e2' : '#1d2529';
+      context.fillRect(x, 0, 64, bannerCanvas.height);
+    }
+    context.fillStyle = '#d6322c';
+    context.fillRect(112, 18, 288, 60);
+    context.fillStyle = '#ffffff';
+    context.font = 'bold 42px sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText('ARRIVÉE', 256, 49);
+    const bannerTexture = new THREE.CanvasTexture(bannerCanvas);
+    bannerTexture.colorSpace = THREE.SRGBColorSpace;
+    const label = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 0.55),
+      new THREE.MeshBasicMaterial({ map: bannerTexture, side: THREE.DoubleSide })
+    );
+    label.position.set(x, this.heightAt(z) + 5.35, z - 0.19);
+    this.scene.add(label);
+  }
+}

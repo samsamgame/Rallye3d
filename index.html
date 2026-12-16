@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Rallye des Cols de France</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-  <script>eruda.init();</script>
   <script type="importmap">
     {
       "imports": {
@@ -20,13 +19,31 @@
 
   <div id="hud">
     <div class="top-bar">
-      <div class="badge">COL DU TOURMALET</div>
-      <div class="badge" id="speed-display">0 km/h</div>
+      <div class="race-brand">
+        <span class="eyebrow">RALLYE DES COLS</span>
+        <strong>COL DU TOURMALET</strong>
+      </div>
+      <div class="race-stats">
+        <div class="badge"><span>VITESSE</span><strong id="speed-display">0 km/h</strong></div>
+        <div class="badge"><span>POSITION</span><strong id="position-display">2e / 2</strong></div>
+        <div class="badge"><span>CHRONO</span><strong id="time-display">0.0 s</strong></div>
+      </div>
     </div>
+    <div class="race-hint">Maintenir ▲ ou W pour accélérer · A/D ou ◀ ▶ pour tourner</div>
     <div class="touch-controls">
       <button id="btn-left" aria-label="Gauche">◀</button>
-      <button id="btn-brake" aria-label="Frein / Drift">FREIN</button>
+      <button id="btn-brake" aria-label="Frein">FREIN</button>
       <button id="btn-right" aria-label="Droite">▶</button>
+      <button id="btn-throttle" aria-label="Accélérer">▲</button>
+    </div>
+  </div>
+
+  <div id="race-result" class="result-panel" hidden>
+    <div class="result-card">
+      <span class="eyebrow">ARRIVÉE</span>
+      <h1 id="result-title">Victoire !</h1>
+      <p id="result-text">Vous franchissez la ligne en tête.</p>
+      <button id="restart-button">REJOUER</button>
     </div>
   </div>
 
