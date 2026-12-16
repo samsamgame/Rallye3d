@@ -1,11 +1,13 @@
-# Architecture — Rallye 3D (6 Modules)
+# Architecture — Rallye 3D (Édition Mobile Touch & Arcade)
 
-- `index.html` / `style.css` : Coque HTML/CSS plein écran (`100dvh`), HUD télémétrie, barre de progression et contrôles tactiles multi-touch.
-- `src/core/InputTouch.js` : Gestion multi-touch mobile avec glissement de pouce, clavier et mode accélération auto 1 pouce.
-- `src/physics/RallyPhysics.js` : Physique rallye (dérive contrôlée, force centrifuge, roulis de caisse, adhérence asphalte/terre/verglas, rebond glissière et collisions).
-- `src/audio/EngineAudio.js` : Synthèse audio Web Audio API (moteur boîte 5 rapports, crissement pneus, gravier hors-piste, bips départ et chocs).
-- `src/fx/DriftParticles.js` : Pool `InstancedMesh` de 120 particules (fumée de dérapage, projections de gravier, étincelles de glissière).
-- `src/world/TrackConfigs.js` & `src/world/MountainRoad.js` : Catalogue des 3 spéciales (Tourmalet, Galibier verglas, Turini nuit) et des 3 voitures avec génération procédurale optimisée.
-- `src/entities/RallyCar.js` & `src/entities/OpponentAI.js` : Modèles 3D des voitures avec livrées dynamiques, phares de nuit et IA rivale.
-- `src/ui/RaceMenu.js` & `src/ui/PaceNotes.js` : Menu Garage/Spéciales avec records par col et copilote dynamique annonçant les virages serrés et épingles.
-- `src/main.js` : Boucle principale Three.js, caméra dynamique (FOV vitesse + tremblements) et orchestration des modules.
+L'architecture modulaire d'origine est conservée et enrichie sur chacun des 13 fichiers sources :
+
+- `index.html` & `style.css` : Coque HTML/CSS plein écran (`100dvh`, `overscroll-behavior: none`), HUD télémétrie haute lisibilité, jauge **Combo Drift & Nitro Overdrive**, popups flottants, contrôles rapides (Audio, Copilote, Pause) et écran de résultats détaillé.
+- `src/core/InputTouch.js` : Contrôles hybrides multi-touch (pédales tactiles avec glissement de pouce), **pilotage 1 pouce analogique par glissement direct sur l'écran**, déclenchement Nitro (double-tap / bouton / clavier) et retours haptiques (`navigator.vibrate`).
+- `src/physics/RallyPhysics.js` : Physique rallye enrichie (dérive contrôlée, force centrifuge, roulis et tangage dynamique au freinage/accélération, adhérence asphalte/verglas/terre, **chaîne de combos drift**, détection **Rasage Corde** aux apex et suralimentation **Nitro Overdrive**).
+- `src/audio/EngineAudio.js` : Synthèse Web Audio API complète (moteur 4 cylindres boîte 5 rapports, sifflement turbo et soupape dump-valve au changement de rapport, turbine Nitro, crissement pneus, gravier/neige hors-piste, carillons harmoniques de combo, bips départ et impacts).
+- `src/fx/DriftParticles.js` : Pool `InstancedMesh` de 180 particules adaptatives (fumée de dérapage, projections de neige/glace sur le Galibier, gravier hors-piste, flammes d'échappement Nitro et gerbes d'étincelles sur glissière).
+- `src/world/TrackConfigs.js` & `src/world/MountainRoad.js` : Catalogue des 3 spéciales (Tourmalet asphalte, Galibier verglas & neige, Turini nuit) avec temps cibles (Or/Argent/Bronze) et 3 voitures (dont la **Turbo S4 86 Groupe B** déblocable). Route procédurale texturée avec vibreurs d'apex, panneaux chevrons de virage, bornes kilométriques, flocons de neige et ciel étoilé.
+- `src/entities/RallyCar.js` & `src/entities/OpponentAI.js` : Modèles 3D articulés (roues avant directionnelles, feux stop dynamiques, flammes Nitro, rampe de phares rallye + `SpotLight` réel de nuit) et IA rivale intelligente anticipant les épingles et prenant les cordes.
+- `src/ui/RaceMenu.js` & `src/ui/PaceNotes.js` : Garage interactif avec jauges de performance, progression de déblocage et records par col ; copilote dynamique avec distance au virage, synthèse vocale activable en un tap et alertes corde/arrivée.
+- `src/main.js` : Boucle principale Three.js à pas de temps borné, caméra dynamique (FOV vitesse + Nitro, tangage et secousses amorties), micro-gel d'impact (*hit-stop*), popups de score flottants, auto-pause en arrière-plan et persistance `localStorage`.

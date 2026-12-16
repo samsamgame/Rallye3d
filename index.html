@@ -2,8 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Rallye des Cols de France</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c141c" />
+  <title>Rallye des Cols de France 3D</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
@@ -21,7 +22,7 @@
     <div class="top-header">
       <div class="top-bar">
         <div class="race-brand">
-          <span class="eyebrow">RALLYE DES COLS</span>
+          <span class="eyebrow">PYRÉNÉES · ASPHALTE SEC</span>
           <strong>COL DU TOURMALET</strong>
         </div>
         <div class="race-stats">
@@ -30,28 +31,67 @@
           <div class="badge"><span>CHRONO</span><strong id="time-display">0.0 s</strong></div>
         </div>
       </div>
-      <div class="race-progress" aria-label="Progression de la course">
-        <span id="progress-player"></span>
-        <span id="progress-rival"></span>
+
+      <div class="quick-actions">
+        <div class="quick-left">
+          <button type="button" id="btn-mute" class="hud-pill-btn" aria-label="Couper ou activer le son" title="Son">🔊</button>
+          <button type="button" id="btn-pause" class="hud-pill-btn" aria-label="Mettre en pause" title="Pause">⏸</button>
+        </div>
+        <div class="race-progress" aria-label="Progression de la course">
+          <span id="progress-player"></span>
+          <span id="progress-rival"></span>
+        </div>
       </div>
-      <div class="race-hint">Maintenir ▲ ou W pour accélérer · A/D ou ◀ ▶ pour tourner</div>
+
+      <div id="combo-hud" class="combo-hud" aria-live="polite">
+        <div class="combo-meta">
+          <span id="combo-multiplier" class="combo-mult">x1</span>
+          <span id="combo-points" class="combo-pts">0 PTS</span>
+          <button type="button" id="btn-nitro" class="nitro-pill" aria-label="Activer le Nitro Overdrive">⚡ NITRO 0%</button>
+        </div>
+        <div class="nitro-track">
+          <div id="nitro-fill" class="nitro-fill"></div>
+        </div>
+      </div>
+
+      <div class="race-hint" id="race-hint">Glissez sur l'écran ou utilisez ◀ ▶ · Maintenir ▲ (ou W) · Espace pour freiner</div>
     </div>
+
+    <div id="floating-popups" class="floating-popups" aria-hidden="true"></div>
     <div id="race-status" class="race-status" aria-live="polite"></div>
     <div id="countdown" class="countdown" aria-live="assertive"></div>
+
     <div class="touch-controls">
-      <button id="btn-left" aria-label="Gauche">◀</button>
-      <button id="btn-brake" aria-label="Frein">FREIN</button>
-      <button id="btn-right" aria-label="Droite">▶</button>
-      <button id="btn-throttle" aria-label="Accélérer">▲</button>
+      <button type="button" id="btn-left" aria-label="Gauche">◀</button>
+      <button type="button" id="btn-brake" aria-label="Frein">FREIN</button>
+      <button type="button" id="btn-right" aria-label="Droite">▶</button>
+      <button type="button" id="btn-throttle" aria-label="Accélérer">▲</button>
+    </div>
+  </div>
+
+  <div id="pause-overlay" class="result-panel" hidden>
+    <div class="result-card pause-card">
+      <span class="eyebrow">COURSE EN PAUSE</span>
+      <h2>Pause</h2>
+      <p>Appuyez sur Reprendre pour continuer la spéciale.</p>
+      <button type="button" id="resume-button" class="primary-action-btn">REPRENDRE</button>
+      <button type="button" id="pause-restart-button" class="secondary-action-btn">RECOMMENCER LA SPÉCIALE</button>
     </div>
   </div>
 
   <div id="race-result" class="result-panel" hidden>
     <div class="result-card">
-      <span class="eyebrow">ARRIVÉE</span>
+      <span class="eyebrow" id="result-medal">ARRIVÉE</span>
       <h1 id="result-title">Victoire !</h1>
       <p id="result-text">Vous franchissez la ligne en tête.</p>
-      <button id="restart-button">REJOUER</button>
+      <div class="result-metrics" id="result-metrics">
+        <div class="metric-box"><span>CHRONO</span><strong id="metric-time">0.0 s</strong></div>
+        <div class="metric-box"><span>VITESSE MAX</span><strong id="metric-speed">0 km/h</strong></div>
+        <div class="metric-box"><span>SCORE DRIFT</span><strong id="metric-drift">0</strong></div>
+        <div class="metric-box"><span>RECORD COL</span><strong id="metric-best">--</strong></div>
+      </div>
+      <div id="unlock-banner" class="unlock-banner" hidden></div>
+      <button type="button" id="restart-button">REJOUER</button>
     </div>
   </div>
 
