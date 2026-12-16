@@ -3,37 +3,59 @@ export class InputTouch {
     this.state = { left: false, right: false, brake: false, throttle: false };
     this.pointers = new Map();
     this.keyboardKeys = new Set();
-    this._bindButton('btn-left', 'left');
-    this._bindButton('btn-right', 'right');
-    this._bindButton('btn-brake', 'brake');
-    this._bindButton('btn-throttle', 'throttle');
+    this.buttonMap = new Map([
+      ['btn-left', 'left'],
+      ['btn-right', 'right'],
+      ['btn-brake', 'brake'],
+      ['btn-throttle', 'throttle'],
+    ]);
+    this._bindTouchControls();
     this._bindKeyboard();
   }
 
-  _bindButton(id, key) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      this.pointers.set(event.pointerId, key);
-      this._syncState(key);
-      el.classList.add('active');
-      el.setAttribute('aria-pressed', 'true');
-      el.setPointerCapture(event.pointerId);
-    });
-    const release = (event) => {
-      const activeKey = this.pointers.get(event.pointerId);
-      if (!activeKey) return;
-      this.pointers.delete(event.pointerId);
-      this._syncState(activeKey);
-      if (!this.state[activeKey]) {
-        el.classList.remove('active');
-        el.setAttribute('aria-pressed', 'false');
+  _actionAtPoint(clientX, clientY) {
+    const target = document.elementFromPoint(clientX, clientY);
+    const button = target?.closest?.('.touch-controls button');
+    if (!button) return null;
+    return this.buttonMap.get(button.id) || null;
+  }
+
+  _bindTouchControls() {
+    const container = document.querySelector('.touch-controls');
+    if (!container) return;
+
+    const updatePointer = (event) => {
+      const prevAction = this.pointers.get(event.pointerId) || null;
+      const nextAction = this._actionAtPoint(event.clientX, event.clientY);
+      if (prevAction === nextAction) return;
+      if (nextAction) {
+        this.pointers.set(event.pointerId, nextAction);
+      } else {
+        this.pointers.delete(event.pointerId);
       }
+      if (prevAction) this._syncState(prevAction);
+      if (nextAction) this._syncState(nextAction);
     };
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('lostpointercapture', release);
+
+    const releasePointer = (event) => {
+      const prevAction = this.pointers.get(event.pointerId);
+      if (!prevAction) return;
+      this.pointers.delete(event.pointerId);
+      this._syncState(prevAction);
+    };
+
+    container.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      updatePointer(event);
+    });
+
+    window.addEventListener('pointermove', (event) => {
+      if (!this.pointers.has(event.pointerId)) return;
+      updatePointer(event);
+    });
+
+    window.addEventListener('pointerup', releasePointer);
+    window.addEventListener('pointercancel', releasePointer);
   }
 
   _bindKeyboard() {
@@ -59,7 +81,9 @@ export class InputTouch {
     window.addEventListener('blur', () => {
       this.keyboardKeys.clear();
       this.pointers.clear();
-      for (const key of Object.keys(this.state)) this.state[key] = false;
+      for (const key of Object.keys(this.state)) {
+        this.state[key] = false;
+      }
       for (const el of document.querySelectorAll('.touch-controls button')) {
         el.classList.remove('active');
         el.setAttribute('aria-pressed', 'false');
@@ -78,6 +102,17 @@ export class InputTouch {
   _syncState(action) {
     const aliasHeld = [...this.keyboardKeys].some((key) => this._keyboardAction(key) === action);
     const pointerHeld = [...this.pointers.values()].includes(action);
-    this.state[action] = aliasHeld || pointerHeld;
+    const active = aliasHeld || pointerHeld;
+    this.state[action] = active;
+
+    for (const [id, mappedAction] of this.buttonMap.entries()) {
+      if (mappedAction === action) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.classList.toggle('active', active);
+          el.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+      }
+    }
   }
 }
