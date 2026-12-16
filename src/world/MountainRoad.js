@@ -7,6 +7,7 @@ export class MountainRoad {
   constructor(scene, config = TRACK_CONFIGS[0]) {
     this.scene = scene;
     this.group = new THREE.Group();
+    this.snowPoints = null;
     this.scene.add(this.group);
     this.build(config);
   }
@@ -14,6 +15,7 @@ export class MountainRoad {
   build(config = TRACK_CONFIGS[0]) {
     this.config = config;
     this.length = config.length ?? TRACK_LENGTH;
+    this.snowPoints = null;
 
     while (this.group.children.length > 0) {
       const child = this.group.children[0];
@@ -27,7 +29,9 @@ export class MountainRoad {
 
     this._buildTerrain();
     this._buildRoad();
+    this._buildCornerSignsAndCurbs();
     this._buildScenery();
+    this._buildAtmosphere();
     this._buildFinishGate();
   }
 
@@ -46,6 +50,64 @@ export class MountainRoad {
     return -Math.atan2(forwardX, 2);
   }
 
+  update(dt, cameraZ = 0) {
+    if (this.snowPoints) {
+      const posAttr = this.snowPoints.geometry.getAttribute('position');
+      const arr = posAttr.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i + 1] -= 7.5 * dt;
+        arr[i] += Math.sin(arr[i + 1] * 0.4 + i) * 1.2 * dt;
+        if (arr[i + 1] < 0) {
+          arr[i + 1] = 26;
+          arr[i + 2] = cameraZ - 140 + Math.random() * 170;
+        }
+      }
+      posAttr.needsUpdate = true;
+    }
+  }
+
+  _createRoadTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    const base = new THREE.Color(this.config.roadColor);
+    ctx.fillStyle = `#${base.getHexString()}`;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle aggregate asphalt/ice grain for crisp speed sense
+    for (let i = 0; i < 2400; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      const shade = Math.random() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.08)';
+      ctx.fillStyle = shade;
+      ctx.fillRect(x, y, 2, 2);
+    }
+
+    // Tire track darkening in dual lanes
+    ctx.fillStyle = this.config.isSnow ? 'rgba(30, 44, 58, 0.16)' : 'rgba(0, 0, 0, 0.12)';
+    ctx.fillRect(46, 0, 44, 256);
+    ctx.fillRect(166, 0, 44, 256);
+
+    // Edge stripes painted directly into texture for crisp anti-aliased borders
+    const edgeHex = `#${new THREE.Color(this.config.edgeColor).getHexString()}`;
+    ctx.fillStyle = edgeHex;
+    ctx.fillRect(8, 0, 6, 256);
+    ctx.fillRect(242, 0, 6, 256);
+
+    // Dashed centerline
+    ctx.fillRect(125, 16, 6, 96);
+    ctx.fillRect(125, 144, 6, 96);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
   _buildTerrain() {
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(2400, 3200),
@@ -61,13 +123,13 @@ export class MountainRoad {
       roughness: 1,
       flatShading: true,
     });
-    for (let i = 0; i < 18; i++) {
-      const height = 28 + (i % 5) * 8;
+    for (let i = 0; i < 20; i++) {
+      const height = 30 + (i % 5) * 9;
       const mountain = new THREE.Mesh(
-        new THREE.ConeGeometry(height * 0.68, height, 5 + (i % 3), 1),
+        new THREE.ConeGeometry(height * 0.7, height, 5 + (i % 3), 1),
         mountainMaterial
       );
-      mountain.position.set((i - 8) * 48 + (i % 2) * 13, height * 0.43 - 3, -120 - (i % 5) * 85);
+      mountain.position.set((i - 9) * 48 + (i % 2) * 13, height * 0.43 - 3, -120 - (i % 5) * 95);
       mountain.rotation.y = i * 0.57;
       mountain.castShadow = true;
       this.group.add(mountain);
@@ -77,12 +139,12 @@ export class MountainRoad {
   _buildRoad() {
     const startZ = 110;
     const endZ = -this.length - 100;
-    const segments = Math.round((startZ - endZ) / 3.3);
+    const segments = Math.round((startZ - endZ) / 3.0);
     const roadVertices = [];
+    const roadUvs = [];
     const roadIndices = [];
     const leftEdgeVertices = [];
     const rightEdgeVertices = [];
-    const centerMarks = [];
 
     for (let i = 0; i <= segments; i++) {
       const z = startZ + (endZ - startZ) * (i / segments);
@@ -94,22 +156,33 @@ export class MountainRoad {
       const left = new THREE.Vector3(centerX - normal.x * halfWidth, y, z + normal.y * halfWidth);
       const right = new THREE.Vector3(centerX + normal.x * halfWidth, y, z - normal.y * halfWidth);
       roadVertices.push(left.x, left.y, left.z, right.x, right.y, right.z);
+
+      const vCoord = (startZ - z) / 14;
+      roadUvs.push(0, vCoord, 1, vCoord);
+
       leftEdgeVertices.push(left.x, left.y + 0.035, left.z);
       rightEdgeVertices.push(right.x, right.y + 0.035, right.z);
       if (i < segments) {
         const index = i * 2;
         roadIndices.push(index, index + 1, index + 2, index + 1, index + 3, index + 2);
       }
-      if (i % 8 === 0) centerMarks.push(new THREE.Vector3(centerX, y + 0.045, z));
     }
 
     const roadGeometry = new THREE.BufferGeometry();
     roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(roadVertices, 3));
+    roadGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
     roadGeometry.setIndex(roadIndices);
     roadGeometry.computeVertexNormals();
+
+    const roadTex = this._createRoadTexture();
     const roadMesh = new THREE.Mesh(
       roadGeometry,
-      new THREE.MeshStandardMaterial({ color: this.config.roadColor, roughness: 0.88, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({
+        map: roadTex,
+        roughness: this.config.isSnow ? 0.52 : 0.86,
+        metalness: this.config.isSnow ? 0.12 : 0.02,
+        side: THREE.DoubleSide,
+      })
     );
     roadMesh.receiveShadow = true;
     this.group.add(roadMesh);
@@ -121,15 +194,106 @@ export class MountainRoad {
       this.group.add(new THREE.Line(edgeGeometry, edgeMaterial));
     }
 
-    const dashGeometry = new THREE.BufferGeometry().setFromPoints(centerMarks);
-    const centerLine = new THREE.Line(
-      dashGeometry,
-      new THREE.LineDashedMaterial({ color: this.config.edgeColor, dashSize: 2.8, gapSize: 2.2 })
-    );
-    centerLine.computeLineDistances();
-    this.group.add(centerLine);
-
     this._buildGuardRails(startZ, endZ);
+  }
+
+  _buildCornerSignsAndCurbs() {
+    const redMatrices = [];
+    const whiteMatrices = [];
+    const signMatrices = [];
+    const dummy = new THREE.Object3D();
+
+    let signCooldown = 0;
+    let curbIndex = 0;
+
+    for (let z = -30; z > -this.length + 40; z -= 3.2) {
+      signCooldown = Math.max(0, signCooldown - 3.2);
+      const d2 = (this.centerAt(z - 3) - 2 * this.centerAt(z) + this.centerAt(z + 3)) / 9;
+      const absCurv = Math.abs(d2);
+
+      if (absCurv > 0.00024) {
+        const insideSide = Math.sign(d2); // +1 right (+X), -1 left (-X)
+        const curbX = this.centerAt(z) + insideSide * 5.75;
+        const curbY = this.heightAt(z) + 0.05;
+        dummy.position.set(curbX, curbY, z);
+        dummy.rotation.set(0, this.headingAt(z), 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        if (curbIndex % 2 === 0) {
+          redMatrices.push(dummy.matrix.clone());
+        } else {
+          whiteMatrices.push(dummy.matrix.clone());
+        }
+        curbIndex++;
+
+        // Place chevron warning board on the OUTSIDE of tight corners
+        if (absCurv > 0.00038 && signCooldown === 0) {
+          signCooldown = 55;
+          const outsideSide = -insideSide;
+          const signX = this.centerAt(z) + outsideSide * 8.1;
+          const signY = this.heightAt(z) + 1.45;
+          dummy.position.set(signX, signY, z);
+          dummy.rotation.set(0, this.headingAt(z) - outsideSide * 0.25, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          signMatrices.push(dummy.matrix.clone());
+        }
+      }
+    }
+
+    const curbGeo = new THREE.BoxGeometry(0.65, 0.08, 2.8);
+    if (redMatrices.length > 0) {
+      const redMat = new THREE.MeshStandardMaterial({
+        color: this.config.isSnow ? 0x1d70b8 : 0xd7352a,
+        roughness: 0.6,
+      });
+      const redMesh = new THREE.InstancedMesh(curbGeo, redMat, redMatrices.length);
+      redMatrices.forEach((m, i) => redMesh.setMatrixAt(i, m));
+      redMesh.instanceMatrix.needsUpdate = true;
+      this.group.add(redMesh);
+    }
+
+    if (whiteMatrices.length > 0) {
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+      const whiteMesh = new THREE.InstancedMesh(curbGeo, whiteMat, whiteMatrices.length);
+      whiteMatrices.forEach((m, i) => whiteMesh.setMatrixAt(i, m));
+      whiteMesh.instanceMatrix.needsUpdate = true;
+      this.group.add(whiteMesh);
+    }
+
+    if (signMatrices.length > 0) {
+      const signCanvas = document.createElement('canvas');
+      signCanvas.width = 128;
+      signCanvas.height = 128;
+      const ctx = signCanvas.getContext('2d');
+      ctx.fillStyle = '#14181d';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#f6be3e';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(6, 6, 116, 116);
+      ctx.fillStyle = '#f6be3e';
+      ctx.beginPath();
+      ctx.moveTo(34, 24);
+      ctx.lineTo(66, 24);
+      ctx.lineTo(96, 64);
+      ctx.lineTo(66, 104);
+      ctx.lineTo(34, 104);
+      ctx.lineTo(64, 64);
+      ctx.closePath();
+      ctx.fill();
+
+      const signTex = new THREE.CanvasTexture(signCanvas);
+      signTex.colorSpace = THREE.SRGBColorSpace;
+      const signMat = new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissive: 0x332404,
+        emissiveIntensity: this.config.isNight ? 0.9 : 0.2,
+      });
+      const signMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.15, 1.15, 0.14), signMat, signMatrices.length);
+      signMatrices.forEach((m, i) => signMesh.setMatrixAt(i, m));
+      signMesh.instanceMatrix.needsUpdate = true;
+      this.group.add(signMesh);
+    }
   }
 
   _buildGuardRails(startZ, endZ) {
@@ -257,6 +421,35 @@ export class MountainRoad {
       rockMatrices.forEach((m, i) => rocks.setMatrixAt(i, m));
       rocks.instanceMatrix.needsUpdate = true;
       this.group.add(rocks);
+    }
+  }
+
+  _buildAtmosphere() {
+    if (this.config.isNight) {
+      const starCount = 320;
+      const positions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 900;
+        positions[i * 3 + 1] = 45 + Math.random() * 180;
+        positions[i * 3 + 2] = -Math.random() * (this.length + 350);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xe6f0ff, size: 1.5, fog: false });
+      this.group.add(new THREE.Points(geo, mat));
+    } else if (this.config.isSnow) {
+      const flakeCount = 260;
+      const positions = new Float32Array(flakeCount * 3);
+      for (let i = 0; i < flakeCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 140;
+        positions[i * 3 + 1] = Math.random() * 26;
+        positions[i * 3 + 2] = -Math.random() * 220;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.42, transparent: true, opacity: 0.85 });
+      this.snowPoints = new THREE.Points(geo, mat);
+      this.group.add(this.snowPoints);
     }
   }
 

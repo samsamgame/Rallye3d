@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
-const POOL_SIZE = 120;
+const POOL_SIZE = 180;
 
 export class DriftParticles {
   constructor(scene) {
     this.particles = [];
     this.cursor = 0;
     this.spawnAccum = 0;
+    this.nitroAccum = 0;
     this.dummy = new THREE.Object3D();
     this.color = new THREE.Color();
 
@@ -14,7 +15,7 @@ export class DriftParticles {
     const material = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.8,
       depthWrite: false,
     });
 
@@ -45,6 +46,7 @@ export class DriftParticles {
 
   reset() {
     this.spawnAccum = 0;
+    this.nitroAccum = 0;
     for (let i = 0; i < POOL_SIZE; i++) {
       this.particles[i].active = false;
       this.dummy.scale.set(0, 0, 0);
@@ -55,7 +57,8 @@ export class DriftParticles {
   }
 
   _spawn(pos, vel, hexColor, maxLife, scale, grow, gravity = 0) {
-    const p = this.particles[this.cursor];
+    const idx = this.cursor;
+    const p = this.particles[idx];
     this.cursor = (this.cursor + 1) % POOL_SIZE;
 
     p.active = true;
@@ -68,17 +71,16 @@ export class DriftParticles {
     p.gravity = gravity;
 
     this.color.setHex(hexColor);
-    this.mesh.setColorAt(this.cursor === 0 ? POOL_SIZE - 1 : this.cursor - 1, this.color);
+    this.mesh.setColorAt(idx, this.color);
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   update(dt, state) {
     if (state) {
-      const { x, y, z, heading, speed, isDrifting, offRoad, hitRail } = state;
+      const { x, y, z, heading, speed, isDrifting, offRoad, hitRail, isNitro, isSnow } = state;
       const sin = Math.sin(heading);
       const cos = Math.cos(heading);
 
-      // Rear wheel offsets in local car space: (+/- 0.92, 0.16, +1.2)
       const emitRearWheels = (hexColor, maxLife, scale, grow, gravity, spread) => {
         for (const side of [-0.92, 0.92]) {
           const wx = x + side * cos + 1.2 * sin;
@@ -86,7 +88,7 @@ export class DriftParticles {
           const pos = new THREE.Vector3(wx, y + 0.16, wz);
           const vel = new THREE.Vector3(
             (Math.random() - 0.5) * spread + sin * speed * 0.18,
-            0.7 + Math.random() * 1.1,
+            0.75 + Math.random() * 1.15,
             (Math.random() - 0.5) * spread + cos * speed * 0.18
           );
           this._spawn(pos, vel, hexColor, maxLife, scale, grow, gravity);
@@ -94,31 +96,53 @@ export class DriftParticles {
       };
 
       if (offRoad && speed > 4) {
-        this.spawnAccum += dt * (26 + speed * 0.6);
+        this.spawnAccum += dt * (28 + speed * 0.65);
+        const offRoadColor = isSnow ? 0xe6f2fa : 0x7c6344;
         while (this.spawnAccum >= 1) {
           this.spawnAccum -= 1;
-          emitRearWheels(0x7c6344, 0.42, 0.65, 1.4, 9.5, 3.2);
+          emitRearWheels(offRoadColor, 0.44, 0.68, 1.45, 9.5, 3.2);
         }
       } else if (isDrifting) {
-        this.spawnAccum += dt * 34;
+        this.spawnAccum += dt * 36;
+        const driftColor = isSnow ? 0xdbeeff : 0xeef3f7;
         while (this.spawnAccum >= 1) {
           this.spawnAccum -= 1;
-          emitRearWheels(0xe8eef2, 0.55, 0.85, 2.4, -0.4, 1.6);
+          emitRearWheels(driftColor, 0.56, 0.88, 2.4, -0.4, 1.6);
         }
       } else {
         this.spawnAccum = 0;
       }
 
+      if (isNitro && speed > 8) {
+        this.nitroAccum += dt * 48;
+        while (this.nitroAccum >= 1) {
+          this.nitroAccum -= 1;
+          for (const side of [-0.42, 0.42]) {
+            const ex = x + side * cos + 1.98 * sin;
+            const ez = z - side * sin + 1.98 * cos;
+            const pos = new THREE.Vector3(ex, y + 0.42, ez);
+            const vel = new THREE.Vector3(
+              sin * (8 + Math.random() * 4) + (Math.random() - 0.5) * 0.8,
+              0.25 + Math.random() * 0.4,
+              cos * (8 + Math.random() * 4) + (Math.random() - 0.5) * 0.8
+            );
+            this._spawn(pos, vel, Math.random() > 0.35 ? 0x38bdf8 : 0xfde047, 0.22, 0.55, 0.4, 0);
+          }
+        }
+      } else {
+        this.nitroAccum = 0;
+      }
+
       if (hitRail) {
         const railSide = Math.sign(x) || 1;
         const contactPos = new THREE.Vector3(x + railSide * 0.9, y + 0.65, z);
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < 16; i++) {
           const vel = new THREE.Vector3(
             -railSide * (1.5 + Math.random() * 4.5),
             1.8 + Math.random() * 3.8,
             (Math.random() - 0.5) * 6 + speed * 0.25
           );
-          this._spawn(contactPos, vel, i % 2 === 0 ? 0xffd24c : 0xff7b29, 0.28, 0.45, 0.3, 14);
+          this._spawn(contactPos, vel, i % 2 === 0 ? 0xffd24c : 0xff7b29, 0.3, 0.48, 0.3, 14);
         }
       }
     }

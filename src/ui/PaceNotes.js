@@ -2,9 +2,27 @@ export class PaceNotes {
   constructor() {
     this.lastCallKey = '';
     this.cooldown = 0;
-    this.voiceEnabled = false;
+    try {
+      this.voiceEnabled = localStorage.getItem('rallye3d-voice') === '1';
+    } catch {
+      this.voiceEnabled = false;
+    }
     this._injectStyles();
     this._buildBanner();
+  }
+
+  setVoiceEnabled(enabled) {
+    this.voiceEnabled = Boolean(enabled);
+    try {
+      localStorage.setItem('rallye3d-voice', this.voiceEnabled ? '1' : '0');
+    } catch {}
+    if (this.voiceBtn) {
+      this.voiceBtn.textContent = this.voiceEnabled ? '🎙' : '🔇';
+      this.voiceBtn.classList.toggle('active', this.voiceEnabled);
+    }
+    if (!this.voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
   }
 
   _injectStyles() {
@@ -14,19 +32,19 @@ export class PaceNotes {
     style.textContent = `
       .pacenote-pill {
         position: fixed;
-        top: max(4.35rem, calc(env(safe-area-inset-top) + 3.85rem));
+        top: max(7.2rem, calc(env(safe-area-inset-top) + 6.8rem));
         left: 50%;
         transform: translateX(-50%) scale(0.96);
         z-index: 15;
         display: flex;
         align-items: center;
-        gap: 0.55rem;
-        padding: 0.38rem 0.85rem;
+        gap: 0.45rem;
+        padding: 0.34rem 0.78rem;
         border-radius: 999px;
-        background: rgba(13, 19, 24, 0.78);
+        background: rgba(12, 19, 26, 0.84);
         border: 1.5px solid rgba(255, 255, 255, 0.18);
         color: #f6f3ec;
-        font: 800 0.78rem/1 system-ui, -apple-system, sans-serif;
+        font: 800 0.74rem/1 system-ui, -apple-system, sans-serif;
         letter-spacing: 0.05em;
         text-transform: uppercase;
         backdrop-filter: blur(8px);
@@ -42,34 +60,51 @@ export class PaceNotes {
       }
       .pacenote-pill.sev-1 {
         border-color: #ff453a;
-        background: rgba(74, 14, 14, 0.86);
+        background: rgba(74, 14, 14, 0.88);
       }
       .pacenote-pill.sev-2 {
         border-color: #ff9f0a;
-        background: rgba(66, 38, 8, 0.84);
+        background: rgba(66, 38, 8, 0.86);
       }
       .pacenote-pill.sev-3 {
         border-color: #ffd60a;
       }
       .pacenote-pill.sev-finish {
         border-color: #32d74b;
-        background: rgba(14, 54, 24, 0.86);
+        background: rgba(14, 54, 24, 0.88);
       }
       .pacenote-arrow {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 1.35rem;
-        height: 1.35rem;
+        width: 1.3rem;
+        height: 1.3rem;
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.14);
-        font-size: 0.95rem;
+        font-size: 0.9rem;
       }
       .pacenote-grade {
-        padding: 0.18rem 0.42rem;
+        padding: 0.16rem 0.4rem;
         border-radius: 0.4rem;
         background: rgba(255, 255, 255, 0.16);
+        font-size: 0.68rem;
+      }
+      .pacenote-voice-btn {
+        pointer-events: auto;
+        border: none;
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+        border-radius: 999px;
+        width: 1.35rem;
+        height: 1.35rem;
         font-size: 0.72rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .pacenote-voice-btn.active {
+        background: rgba(246, 190, 62, 0.35);
       }
     `;
     document.head.appendChild(style);
@@ -83,11 +118,18 @@ export class PaceNotes {
       <span class="pacenote-arrow" id="pn-arrow">▲</span>
       <span id="pn-text">À FOND</span>
       <span class="pacenote-grade" id="pn-grade">6</span>
+      <button type="button" class="pacenote-voice-btn ${this.voiceEnabled ? 'active' : ''}" id="pn-voice-toggle" aria-label="Voix du copilote">${this.voiceEnabled ? '🎙' : '🔇'}</button>
     `;
     document.body.appendChild(this.el);
     this.arrowEl = this.el.querySelector('#pn-arrow');
     this.textEl = this.el.querySelector('#pn-text');
     this.gradeEl = this.el.querySelector('#pn-grade');
+    this.voiceBtn = this.el.querySelector('#pn-voice-toggle');
+
+    this.voiceBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setVoiceEnabled(!this.voiceEnabled);
+    });
   }
 
   reset() {
@@ -104,7 +146,7 @@ export class PaceNotes {
       utter.lang = 'fr-FR';
       utter.rate = 1.28;
       utter.pitch = 1.05;
-      utter.volume = 0.75;
+      utter.volume = 0.78;
       window.speechSynthesis.speak(utter);
     } catch {}
   }
@@ -130,27 +172,25 @@ export class PaceNotes {
       return;
     }
 
-    // Look ahead dynamically based on current car speed
     const lookAhead = Math.min(105, Math.max(42, speed * 2.1));
     const sampleZ = z - lookAhead;
-
-    // Second derivative of centerAt(z) indicates curve sharpness & sign
     const d2 = (road.centerAt(sampleZ - 3) - 2 * road.centerAt(sampleZ) + road.centerAt(sampleZ + 3)) / 9;
     const absCurv = Math.abs(d2);
 
-    // Also inspect upcoming peak curvature over the next 80m window
     let maxCurv = absCurv;
     let peakD2 = d2;
+    let peakDist = Math.round(lookAhead);
+
     for (let offset = 35; offset <= 95; offset += 15) {
       const probeZ = z - offset;
       const c = (road.centerAt(probeZ - 3) - 2 * road.centerAt(probeZ) + road.centerAt(probeZ + 3)) / 9;
       if (Math.abs(c) > maxCurv) {
         maxCurv = Math.abs(c);
         peakD2 = c;
+        peakDist = offset;
       }
     }
 
-    // Negative d2 means road bends left (-X), positive d2 means road bends right (+X)
     const dir = peakD2 < 0 ? 'GAUCHE' : 'DROITE';
     const arrow = peakD2 < 0 ? '↰' : '↱';
 
@@ -161,17 +201,17 @@ export class PaceNotes {
 
     if (maxCurv > 0.00058) {
       grade = 1;
-      label = `${dir} ÉPINGLE !`;
+      label = `${dir} ÉPINGLE · ${peakDist}m`;
       sevClass = 'sev-1';
       key = `${dir}-1`;
     } else if (maxCurv > 0.00043) {
       grade = 2;
-      label = `${dir} SERRÉ`;
+      label = `${dir} SERRÉ · ${peakDist}m`;
       sevClass = 'sev-2';
       key = `${dir}-2`;
     } else if (maxCurv > 0.00028) {
       grade = 3;
-      label = `${dir} MOYEN`;
+      label = `${dir} MOYEN · ${peakDist}m`;
       sevClass = 'sev-3';
       key = `${dir}-3`;
     } else if (maxCurv > 0.00016) {
@@ -190,7 +230,7 @@ export class PaceNotes {
       if (key !== this.lastCallKey && this.cooldown === 0 && grade <= 3) {
         this.lastCallKey = key;
         this.cooldown = 1.6;
-        this._speak(label.toLowerCase());
+        this._speak(label.split('·')[0].trim().toLowerCase());
       }
     } else {
       this.el.classList.remove('visible');
