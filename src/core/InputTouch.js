@@ -1,6 +1,7 @@
 export class InputTouch {
   constructor() {
     this.state = { left: false, right: false, brake: false, throttle: false };
+    this.autoThrottle = false;
     this.pointers = new Map();
     this.keyboardKeys = new Set();
     this.buttonMap = new Map([
@@ -11,6 +12,11 @@ export class InputTouch {
     ]);
     this._bindTouchControls();
     this._bindKeyboard();
+  }
+
+  setAutoThrottle(enabled) {
+    this.autoThrottle = Boolean(enabled);
+    this._syncState('throttle');
   }
 
   _actionAtPoint(clientX, clientY) {
@@ -84,9 +90,14 @@ export class InputTouch {
       for (const key of Object.keys(this.state)) {
         this.state[key] = false;
       }
+      if (this.autoThrottle) {
+        this.state.throttle = true;
+      }
       for (const el of document.querySelectorAll('.touch-controls button')) {
-        el.classList.remove('active');
-        el.setAttribute('aria-pressed', 'false');
+        const mapped = this.buttonMap.get(el.id);
+        const isActive = mapped === 'throttle' && this.autoThrottle;
+        el.classList.toggle('active', isActive);
+        el.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       }
     });
   }
@@ -102,8 +113,20 @@ export class InputTouch {
   _syncState(action) {
     const aliasHeld = [...this.keyboardKeys].some((key) => this._keyboardAction(key) === action);
     const pointerHeld = [...this.pointers.values()].includes(action);
-    const active = aliasHeld || pointerHeld;
+    let active = aliasHeld || pointerHeld;
+    if (action === 'throttle' && this.autoThrottle && !this.state.brake) {
+      active = true;
+    }
     this.state[action] = active;
+
+    if (action === 'brake' && this.autoThrottle) {
+      this.state.throttle = !active;
+      const throttleEl = document.getElementById('btn-throttle');
+      if (throttleEl) {
+        throttleEl.classList.toggle('active', !active);
+        throttleEl.setAttribute('aria-pressed', !active ? 'true' : 'false');
+      }
+    }
 
     for (const [id, mappedAction] of this.buttonMap.entries()) {
       if (mappedAction === action) {

@@ -4,8 +4,25 @@ export class RallyCar {
   constructor(scene, { color = 0xd7352a, accent = 0xf2bd3d, number = '07' } = {}) {
     this.group = new THREE.Group();
     this.wheels = [];
+    this.headlightBeams = [];
     this._buildBody(color, accent, number);
     scene.add(this.group);
+  }
+
+  setLivery({ color = 0xd7352a, accent = 0xf2bd3d, number = '07' } = {}) {
+    while (this.group.children.length > 0) {
+      const child = this.group.children[0];
+      this.group.remove(child);
+    }
+    this.wheels = [];
+    this.headlightBeams = [];
+    this._buildBody(color, accent, number);
+  }
+
+  setNightMode(enabled) {
+    for (const beam of this.headlightBeams) {
+      beam.visible = enabled;
+    }
   }
 
   _buildBody(color, accent, number) {
@@ -13,8 +30,15 @@ export class RallyCar {
     const trim = new THREE.MeshStandardMaterial({ color: 0x171b1e, metalness: 0.18, roughness: 0.62 });
     const glass = new THREE.MeshStandardMaterial({ color: 0x172b38, metalness: 0.35, roughness: 0.2 });
     const accentPaint = new THREE.MeshStandardMaterial({ color: accent, metalness: 0.2, roughness: 0.38 });
-    const headlight = new THREE.MeshStandardMaterial({ color: 0xfff1bd, emissive: 0xffd778, emissiveIntensity: 1.2 });
+    const headlight = new THREE.MeshStandardMaterial({ color: 0xfff1bd, emissive: 0xffd778, emissiveIntensity: 1.4 });
     const tailLight = new THREE.MeshStandardMaterial({ color: 0xd51e1e, emissive: 0x6b0808, emissiveIntensity: 0.7 });
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3c4,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
 
     this._part(new THREE.BoxGeometry(1.88, 0.53, 3.9), paint, 0, 0.68, 0.05);
     this._part(new THREE.BoxGeometry(1.78, 0.17, 1.12), paint, 0, 0.96, -1.34);
@@ -35,6 +59,14 @@ export class RallyCar {
       this._part(new THREE.BoxGeometry(0.07, 0.1, 0.46), accentPaint, side * 0.95, 0.83, 0.06);
       this._part(new THREE.BoxGeometry(0.06, 0.28, 0.26), tailLight, side * 0.84, 0.74, 1.91);
       this._part(new THREE.BoxGeometry(0.07, 0.2, 0.3), headlight, side * 0.63, 0.77, -1.99);
+
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.4, 16, 12, 1, true), beamMat);
+      cone.rotation.x = Math.PI / 2 - 0.06;
+      cone.position.set(side * 0.63, 0.62, -10.0);
+      cone.visible = false;
+      this.group.add(cone);
+      this.headlightBeams.push(cone);
+
       this._part(new THREE.BoxGeometry(0.12, 0.13, 0.42), trim, side * 0.97, 0.46, -1.18);
       this._part(new THREE.BoxGeometry(0.12, 0.13, 0.42), trim, side * 0.97, 0.46, 1.18);
       this._addWheel(side * 0.98, 0.38, -1.2);
@@ -100,9 +132,11 @@ export class RallyCar {
     this.group.add(decal);
   }
 
-  setPose(x, y, z, heading, wheelRotation) {
+  setPose(x, y, z, heading, wheelRotation, roll = 0) {
     this.group.position.set(x, y, z);
+    this.group.rotation.order = 'YXZ';
     this.group.rotation.y = heading;
+    this.group.rotation.z = roll;
     for (const wheel of this.wheels) wheel.rotation.x += wheelRotation;
   }
 }
