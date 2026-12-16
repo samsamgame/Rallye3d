@@ -1,10 +1,30 @@
 import * as THREE from 'three';
+import { TRACK_CONFIGS } from './TrackConfigs.js';
 
 export const TRACK_LENGTH = 1200;
 
 export class MountainRoad {
-  constructor(scene) {
+  constructor(scene, config = TRACK_CONFIGS[0]) {
     this.scene = scene;
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+    this.build(config);
+  }
+
+  build(config = TRACK_CONFIGS[0]) {
+    this.config = config;
+    this.length = config.length ?? TRACK_LENGTH;
+
+    while (this.group.children.length > 0) {
+      const child = this.group.children[0];
+      this.group.remove(child);
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+        else child.material.dispose();
+      }
+    }
+
     this._buildTerrain();
     this._buildRoad();
     this._buildScenery();
@@ -12,11 +32,13 @@ export class MountainRoad {
   }
 
   centerAt(z) {
-    return Math.sin(z * 0.0042) * 5 + Math.sin(z * 0.009) * 1.8;
+    const c = this.config;
+    return Math.sin(z * c.freqA) * c.curveA + Math.sin(z * c.freqB) * c.curveB;
   }
 
   heightAt(z) {
-    return 0.35 + Math.sin(z * 0.006) * 0.45 + Math.sin(z * 0.013) * 0.16;
+    const c = this.config;
+    return 0.35 + Math.sin(z * c.heightFreqA) * c.heightA + Math.sin(z * 0.013) * 0.16;
   }
 
   headingAt(z) {
@@ -26,32 +48,36 @@ export class MountainRoad {
 
   _buildTerrain() {
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(2400, 2400),
-      new THREE.MeshStandardMaterial({ color: 0x536e45, roughness: 1 })
+      new THREE.PlaneGeometry(2400, 3200),
+      new THREE.MeshStandardMaterial({ color: this.config.groundColor, roughness: 1 })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.6, -TRACK_LENGTH / 2);
+    ground.position.set(0, -0.6, -this.length / 2);
     ground.receiveShadow = true;
-    this.scene.add(ground);
+    this.group.add(ground);
 
-    const mountainMaterial = new THREE.MeshStandardMaterial({ color: 0x81958a, roughness: 1, flatShading: true });
-    for (let i = 0; i < 15; i++) {
+    const mountainMaterial = new THREE.MeshStandardMaterial({
+      color: this.config.mountainColor,
+      roughness: 1,
+      flatShading: true,
+    });
+    for (let i = 0; i < 18; i++) {
       const height = 28 + (i % 5) * 8;
       const mountain = new THREE.Mesh(
         new THREE.ConeGeometry(height * 0.68, height, 5 + (i % 3), 1),
         mountainMaterial
       );
-      mountain.position.set((i - 7) * 48 + (i % 2) * 13, height * 0.43 - 3, -120 - (i % 4) * 70);
+      mountain.position.set((i - 8) * 48 + (i % 2) * 13, height * 0.43 - 3, -120 - (i % 5) * 85);
       mountain.rotation.y = i * 0.57;
       mountain.castShadow = true;
-      this.scene.add(mountain);
+      this.group.add(mountain);
     }
   }
 
   _buildRoad() {
     const startZ = 110;
-    const endZ = -TRACK_LENGTH - 100;
-    const segments = 420;
+    const endZ = -this.length - 100;
+    const segments = Math.round((startZ - endZ) / 3.3);
     const roadVertices = [];
     const roadIndices = [];
     const leftEdgeVertices = [];
@@ -83,25 +109,25 @@ export class MountainRoad {
     roadGeometry.computeVertexNormals();
     const roadMesh = new THREE.Mesh(
       roadGeometry,
-      new THREE.MeshStandardMaterial({ color: 0x353b3c, roughness: 0.88, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({ color: this.config.roadColor, roughness: 0.88, side: THREE.DoubleSide })
     );
     roadMesh.receiveShadow = true;
-    this.scene.add(roadMesh);
+    this.group.add(roadMesh);
 
-    const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xf1dfb2 });
+    const edgeMaterial = new THREE.LineBasicMaterial({ color: this.config.edgeColor });
     for (const vertices of [leftEdgeVertices, rightEdgeVertices]) {
       const edgeGeometry = new THREE.BufferGeometry();
       edgeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-      this.scene.add(new THREE.Line(edgeGeometry, edgeMaterial));
+      this.group.add(new THREE.Line(edgeGeometry, edgeMaterial));
     }
 
     const dashGeometry = new THREE.BufferGeometry().setFromPoints(centerMarks);
     const centerLine = new THREE.Line(
       dashGeometry,
-      new THREE.LineDashedMaterial({ color: 0xf6e6c6, dashSize: 2.8, gapSize: 2.2 })
+      new THREE.LineDashedMaterial({ color: this.config.edgeColor, dashSize: 2.8, gapSize: 2.2 })
     );
     centerLine.computeLineDistances();
-    this.scene.add(centerLine);
+    this.group.add(centerLine);
 
     this._buildGuardRails(startZ, endZ);
   }
@@ -131,7 +157,7 @@ export class MountainRoad {
         railMaterial
       );
       rail.castShadow = true;
-      this.scene.add(rail);
+      this.group.add(rail);
     }
 
     if (postMatrices.length > 0) {
@@ -143,14 +169,22 @@ export class MountainRoad {
       posts.castShadow = true;
       postMatrices.forEach((matrix, idx) => posts.setMatrixAt(idx, matrix));
       posts.instanceMatrix.needsUpdate = true;
-      this.scene.add(posts);
+      this.group.add(posts);
     }
   }
 
   _buildScenery() {
     const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 1 });
-    const pineMaterial = new THREE.MeshStandardMaterial({ color: 0x294e3d, roughness: 1, flatShading: true });
-    const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x777e70, roughness: 1, flatShading: true });
+    const pineMaterial = new THREE.MeshStandardMaterial({
+      color: this.config.pineColor,
+      roughness: 1,
+      flatShading: true,
+    });
+    const rockMaterial = new THREE.MeshStandardMaterial({
+      color: this.config.rockColor,
+      roughness: 1,
+      flatShading: true,
+    });
     let seed = 937;
     const random = () => {
       seed = (seed * 16807) % 2147483647;
@@ -162,7 +196,7 @@ export class MountainRoad {
     const rockMatrices = [];
     const dummy = new THREE.Object3D();
 
-    for (let z = 90; z > -TRACK_LENGTH - 80; z -= 12 + random() * 12) {
+    for (let z = 90; z > -this.length - 80; z -= 12 + random() * 12) {
       const side = random() > 0.5 ? 1 : -1;
       const distance = 15 + random() * 32;
       const x = this.centerAt(z) + side * distance;
@@ -198,7 +232,7 @@ export class MountainRoad {
       trunks.castShadow = true;
       trunkMatrices.forEach((m, i) => trunks.setMatrixAt(i, m));
       trunks.instanceMatrix.needsUpdate = true;
-      this.scene.add(trunks);
+      this.group.add(trunks);
     }
 
     if (crownMatrices.length > 0) {
@@ -210,7 +244,7 @@ export class MountainRoad {
       crowns.castShadow = true;
       crownMatrices.forEach((m, i) => crowns.setMatrixAt(i, m));
       crowns.instanceMatrix.needsUpdate = true;
-      this.scene.add(crowns);
+      this.group.add(crowns);
     }
 
     if (rockMatrices.length > 0) {
@@ -222,12 +256,12 @@ export class MountainRoad {
       rocks.castShadow = true;
       rockMatrices.forEach((m, i) => rocks.setMatrixAt(i, m));
       rocks.instanceMatrix.needsUpdate = true;
-      this.scene.add(rocks);
+      this.group.add(rocks);
     }
   }
 
   _buildFinishGate() {
-    const z = -TRACK_LENGTH;
+    const z = -this.length;
     const x = this.centerAt(z);
     const postMaterial = new THREE.MeshStandardMaterial({ color: 0xf1e9d8, roughness: 0.6 });
     const redMaterial = new THREE.MeshStandardMaterial({ color: 0xd6322c, roughness: 0.6 });
@@ -235,11 +269,11 @@ export class MountainRoad {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.5, 0.45), postMaterial);
       post.position.set(x + side * 6.1, this.heightAt(z) + 2.75, z);
       post.castShadow = true;
-      this.scene.add(post);
+      this.group.add(post);
     }
     const banner = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.8, 0.35), redMaterial);
     banner.position.set(x, this.heightAt(z) + 5.35, z);
-    this.scene.add(banner);
+    this.group.add(banner);
     const bannerCanvas = document.createElement('canvas');
     bannerCanvas.width = 512;
     bannerCanvas.height = 96;
@@ -262,6 +296,6 @@ export class MountainRoad {
       new THREE.MeshBasicMaterial({ map: bannerTexture, side: THREE.DoubleSide })
     );
     label.position.set(x, this.heightAt(z) + 5.35, z - 0.19);
-    this.scene.add(label);
+    this.group.add(label);
   }
 }

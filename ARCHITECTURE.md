@@ -1,28 +1,11 @@
-# Architecture — Rallye des Cols de France (3D modulaire)
+# Architecture — Rallye 3D (6 Modules)
 
-## Stack & Contraintes
-- **Moteur 3D :** Three.js (ES Modules via `importmap` dans `index.html`, zéro bundler).
-- **Cible :** Smartphone (Pixel), portrait & paysage, plein écran verrouillé (`100dvh`), contrôles tactiles un pouce.
-- **Audio :** Synthèse procédurale uniquement (Web Audio API), aucun fichier externe.
-
-## Arborescence
-- `index.html` : Structure DOM, `importmap` Three.js, HUD minimaliste (vitesse, chrono, boutons tactiles).
-- `style.css` : Verrouillage viewport, boutons tactiles gauche/droite/frein, responsive.
-- `src/main.js` : Chef d'orchestre — initialise la scène, la boucle `requestAnimationFrame` et relie les modules.
-- `src/core/InputTouch.js` : Gestion du tactile (zones gauche/droite + clavier pour tests).
-- `src/world/MountainRoad.js` : Route montagneuse sinueuse, relief, garde-fous, végétation et ligne d'arrivée.
-- `src/entities/RallyCar.js` : Modèle 3D de voiture de rallye (carrosserie, habitacle, roues, phares et numéros).
-- `src/entities/OpponentAI.js` : Trajectoire et vitesse de l'adversaire contrôlé par l'ordinateur.
-
-## Plan de travail modulaire
-1. **Socle visuel et course jouable (livré)** : décor de montagne, voitures 3D, conduite, HUD, adversaire et arrivée.
-2. **Conduite rallye** : adhérence, freinage, dérapage, collisions et pénalités hors-piste, isolés dans un module de physique.
-3. **Contenu de championnat** : plusieurs spéciales, sélection de voitures et progression avec records locaux.
-4. **Finition** : audio procédural, météo, particules, effets de caméra et optimisation mobile.
-
-Les étapes 2 à 4 restent indépendantes du rendu et de l'interface : les ajouter comme modules autonomes, puis les relier depuis `src/main.js`.
-
-## Règles de modularité
-1. Ne jamais fusionner les fichiers en un monolithe.
-2. Chaque nouveau système (ex. `src/audio/EngineAudio.js`, `src/world/Weather.js`) doit être un module ES autonome importé dans `src/main.js`.
-3. Garder les contrôles tactiles toujours accessibles sans masquer le centre de l'écran.
+- `index.html` / `style.css` : Coque HTML/CSS plein écran (`100dvh`), HUD télémétrie, barre de progression et contrôles tactiles multi-touch.
+- `src/core/InputTouch.js` : Gestion multi-touch mobile avec glissement de pouce, clavier et mode accélération auto 1 pouce.
+- `src/physics/RallyPhysics.js` : Physique rallye (dérive contrôlée, force centrifuge, roulis de caisse, adhérence asphalte/terre/verglas, rebond glissière et collisions).
+- `src/audio/EngineAudio.js` : Synthèse audio Web Audio API (moteur boîte 5 rapports, crissement pneus, gravier hors-piste, bips départ et chocs).
+- `src/fx/DriftParticles.js` : Pool `InstancedMesh` de 120 particules (fumée de dérapage, projections de gravier, étincelles de glissière).
+- `src/world/TrackConfigs.js` & `src/world/MountainRoad.js` : Catalogue des 3 spéciales (Tourmalet, Galibier verglas, Turini nuit) et des 3 voitures avec génération procédurale optimisée.
+- `src/entities/RallyCar.js` & `src/entities/OpponentAI.js` : Modèles 3D des voitures avec livrées dynamiques, phares de nuit et IA rivale.
+- `src/ui/RaceMenu.js` & `src/ui/PaceNotes.js` : Menu Garage/Spéciales avec records par col et copilote dynamique annonçant les virages serrés et épingles.
+- `src/main.js` : Boucle principale Three.js, caméra dynamique (FOV vitesse + tremblements) et orchestration des modules.
